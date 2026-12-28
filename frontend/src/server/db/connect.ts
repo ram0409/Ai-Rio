@@ -1,8 +1,8 @@
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import mongoose from 'mongoose';
-import { backendRoot, env } from '../config/env.js';
-import { logger } from '../lib/logger.js';
+import { appRoot, env } from '../config/env';
+import { logger } from '../lib/logger';
 
 const EMBEDDED_PORT = 27517;
 let embedded: { stop: (opts?: { doCleanup?: boolean }) => Promise<unknown> } | null = null;
@@ -10,12 +10,13 @@ let embedded: { stop: (opts?: { doCleanup?: boolean }) => Promise<unknown> } | n
 mongoose.set('strictQuery', true);
 
 export async function connectDb(uri = env.MONGODB_URI): Promise<void> {
+  if (mongoose.connection.readyState === 1) return;
   if (uri) {
     await mongoose.connect(uri);
     return;
   }
 
-  // Development only: reuse a running embedded instance (e.g. seeding while the API runs) or start one.
+  // Development only: reuse a running embedded instance (e.g. left over from a restart) or start one.
   const localUri = `mongodb://127.0.0.1:${EMBEDDED_PORT}/healthmate`;
   try {
     await mongoose.connect(localUri, { serverSelectionTimeoutMS: 800 });
@@ -25,7 +26,7 @@ export async function connectDb(uri = env.MONGODB_URI): Promise<void> {
   }
 
   const { MongoMemoryServer } = await import('mongodb-memory-server');
-  const dbPath = path.join(backendRoot, '.data', 'db');
+  const dbPath = path.join(appRoot, '.data', 'db');
   mkdirSync(dbPath, { recursive: true });
   logger.info('No MONGODB_URI set: starting embedded MongoDB (the first run downloads it once)');
   embedded = await MongoMemoryServer.create({

@@ -1,6 +1,6 @@
 /** Pure schedule arithmetic. Days are ISO weekdays: 1 = Monday ... 7 = Sunday. */
 import { DateTime } from 'luxon';
-import { inWindow, inZone, toMinutes } from '../../lib/time.js';
+import { inWindow, inZone, toMinutes } from '../../lib/time';
 
 export interface Schedule {
   kind: 'once' | 'daily' | 'weekly' | 'interval';

@@ -1,14 +1,17 @@
 /** Authenticated WebSocket push. With REDIS_URL, events are shared between API instances. */
-import type { Server } from 'node:http';
 import { Redis } from 'ioredis';
-import { WebSocketServer, type WebSocket } from 'ws';
-import { env } from '../config/env.js';
-import { verifyToken } from '../http/auth.js';
-import { logger } from '../lib/logger.js';
+import type { WebSocket } from 'ws';
+import { env } from '../config/env';
+import { verifyToken } from '../http/auth';
+import { logger } from '../lib/logger';
 
 const CHANNEL = 'healthmate:events';
-const sockets = new Map<string, Set<WebSocket>>();
-let publisher: Redis | null = null;
+// Shared through globalThis: route handlers publish from a different bundle than the one holding sockets.
+const shared = ((globalThis as any).healthmateRealtime ??= { sockets: new Map(), publisher: null }) as {
+  sockets: Map<string, Set<WebSocket>>;
+  publisher: Redis | null;
+};
+const { sockets } = shared;
 
 function deliver(userId: string, payload: string) {
   for (const socket of sockets.get(userId) ?? []) {
@@ -18,20 +21,19 @@ function deliver(userId: string, payload: string) {
 
 export function publish(userId: string, event: { type: string; [key: string]: unknown }) {
   const payload = JSON.stringify(event);
-  if (publisher) void publisher.publish(CHANNEL, JSON.stringify({ userId, payload }));
+  if (shared.publisher) void shared.publisher.publish(CHANNEL, JSON.stringify({ userId, payload }));
   else deliver(userId, payload);
 }
 
-export function attachRealtime(server: Server) {
-  const wss = new WebSocketServer({
-    server,
-    path: '/ws',
-    maxPayload: 4096,
-    // Browsers send an Origin; native clients (desktop agent) do not.
-    verifyClient: ({ origin }: { origin?: string }) => !origin || env.webOrigins.includes(origin),
-  });
+export function attachRealtime() {
+  // Created by server.ts; absent in scripts and tests.
+  const wss = globalThis.healthmateWss;
+  if (!wss) return;
 
-  wss.on('connection', (socket) => {
+  wss.on('connection', (socket, request) => {
+    // Browsers send an Origin; native clients (desktop agent) do not.
+    const { origin } = request.headers;
+    if (origin && !env.webOrigins.includes(origin)) return socket.close(4003, 'unauthorised');
     let userId: string | null = null;
     let alive = true;
     const authTimeout = setTimeout(() => socket.close(4001, 'auth timeout'), 5000);
@@ -69,7 +71,7 @@ export function attachRealtime(server: Server) {
   });
 
   if (env.REDIS_URL) {
-    publisher = new Redis(env.REDIS_URL);
+    const publisher = (shared.publisher = new Redis(env.REDIS_URL));
     const subscriber = new Redis(env.REDIS_URL);
     for (const client of [publisher, subscriber]) client.on('error', (err) => logger.error({ err }, 'Redis error'));
     void subscriber.subscribe(CHANNEL);
@@ -78,5 +80,4 @@ export function attachRealtime(server: Server) {
       deliver(userId, payload);
     });
   }
-  return wss;
 }

@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 import { z } from 'zod';
-import { pageQuery, paginate, pastDate, rangeQuery } from '../http/common.js';
-import { route } from '../http/route.js';
-import { AppError } from '../lib/errors.js';
-import { lastDates, localDate } from '../lib/time.js';
-import { ActivityLog, AppUsageLog, ScreenTimeSession } from '../models/index.js';
-import { BREAK_TYPES, currentStretch, dailyMetrics, getPreferences, sessionSeconds } from '../services/stats.js';
+import { pageQuery, paginate, pastDate, rangeQuery } from '../http/common';
+import { route } from '../http/route';
+import { AppError } from '../lib/errors';
+import { lastDates, localDate } from '../lib/time';
+import { ActivityLog, AppUsageLog, ScreenTimeSession } from '../models/index';
+import { BREAK_TYPES, currentStretch, dailyMetrics, getPreferences, sessionSeconds } from '../services/stats';
 
 const CATEGORIES: [string, RegExp][] = [
   ['browser', /chrome|msedge|edge|firefox|brave|opera|safari|vivaldi/i],

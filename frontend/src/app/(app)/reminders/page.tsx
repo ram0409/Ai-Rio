@@ -1,5 +1,6 @@
 'use client';
 
+import { TEST_ALERT } from '@/components/realtime';
 import { AlarmClock, BellRing, Check, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ReminderDialog } from '@/components/reminder-form';
@@ -32,6 +33,7 @@ function NotificationSettings() {
       )}
       <Toggle label="Desktop app notifications" description="Arrive even when the browser is closed" checked={notifications.desktop} onChange={(desktop) => update.mutate({ notifications: { desktop } })} />
       <Toggle label="Voice announcements" description="Read reminders aloud" checked={notifications.voice} onChange={(voice) => update.mutate({ notifications: { voice } })} />
+      <Button variant="secondary" size="sm" onClick={() => window.dispatchEvent(new Event(TEST_ALERT))}>Test voice alert</Button>
       <div className="mt-3 border-t border-line pt-3">
         <Toggle label="Quiet hours" description="Hold reminders during this time (bedtime reminder excepted)" checked={quietHours.enabled} onChange={(enabled) => update.mutate({ quietHours: { enabled } })} />
         <div className="grid grid-cols-2 gap-3">

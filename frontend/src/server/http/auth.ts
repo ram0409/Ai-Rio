@@ -1,9 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
-import type { RequestHandler } from 'express';
 import jwt from 'jsonwebtoken';
-import { env } from '../config/env.js';
-import { AppError } from '../lib/errors.js';
-import { User } from '../models/index.js';
+import { env } from '../config/env';
+import { AppError } from '../lib/errors';
+import { User } from '../models/index';
 
 export const DEVICE_PREFIX = 'hmd_';
 export const randomToken = () => randomBytes(32).toString('base64url');
@@ -30,10 +29,10 @@ export async function verifyToken(token: string, allowDevice: boolean): Promise<
   }
 }
 
-export const authenticate = (allowDevice: boolean): RequestHandler => async (req, res, next) => {
-  const [scheme, token] = (req.headers.authorization ?? '').split(' ');
+/** Returns the signed-in user id for an Authorization header, or throws. */
+export async function authenticate(header: string | null, allowDevice: boolean): Promise<string> {
+  const [scheme, token] = (header ?? '').split(' ');
   const userId = scheme === 'Bearer' && token ? await verifyToken(token, allowDevice) : null;
   if (!userId) throw new AppError(401, 'Authentication required');
-  res.locals.userId = userId;
-  next();
-};
+  return userId;
+}

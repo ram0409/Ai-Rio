@@ -27,11 +27,20 @@ export interface Preferences {
   mealSchedule: Record<'breakfast' | 'lunch' | 'dinner' | 'snack', { enabled: boolean; time: string }>;
   quietHours: { enabled: boolean; start: string; end: string };
   notifications: { browser: boolean; desktop: boolean; voice: boolean };
-  voice: { muted: boolean; volume: number; rate: number; autoSpeak: boolean; inputEngine: 'browser' | 'whisper' };
+  voice: { gender: 'female' | 'male'; muted: boolean; volume: number; rate: number; autoSpeak: boolean; inputEngine: 'browser' | 'whisper' };
   ai: { model: string; useHealthContext: boolean };
   privacy: { screenTimeConsent: boolean; appTrackingConsent: boolean; keepConversations: boolean; retentionDays: number };
+  quickWaterMl: number[];
+  quickActivities: QuickActivity[];
+  breakMinutes: number;
   theme: 'dark' | 'light' | 'system';
   dietPreference: 'any' | 'vegetarian' | 'vegan';
+}
+
+export interface QuickActivity {
+  label: string;
+  type: 'stand' | 'stretch' | 'walk' | 'exercise';
+  durationMinutes: number;
 }
 
 export type ReminderType = 'water' | 'eye' | 'stretch' | 'stand' | 'walk' | 'food' | 'sleep' | 'custom';

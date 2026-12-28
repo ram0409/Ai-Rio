@@ -13,7 +13,7 @@ Android companion for the HealthMate AI wellness platform. Shares the same backe
 
 ## Prerequisites
 - Node.js 22+
-- The HealthMate AI backend running (see `../backend`)
+- The HealthMate AI backend running (the Next.js app in `../frontend`)
 
 ## Setup
 ```bash
@@ -21,8 +21,8 @@ cd mobile
 npm install
 cp .env.example .env
 # Edit .env to point BACKEND_URL at your running backend.
-# Android emulator: http://10.0.2.2:4000
-# Physical device: http://<your-computer-ip>:4000
+# Android emulator: http://10.0.2.2:3000
+# Physical device: http://<your-computer-ip>:3000
 ```
 
 ## Run

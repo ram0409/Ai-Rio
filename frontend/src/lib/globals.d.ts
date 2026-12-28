@@ -9,6 +9,7 @@ declare global {
   interface SpeechRecognitionInstance {
     lang: string;
     interimResults: boolean;
+    continuous: boolean;
     onresult: ((event: { resultIndex: number; results: ArrayLike<SpeechRecognitionResultLike> }) => void) | null;
     onerror: ((event: { error: string }) => void) | null;
     onend: (() => void) | null;

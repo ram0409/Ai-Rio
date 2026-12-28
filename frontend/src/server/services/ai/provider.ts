@@ -1,6 +1,6 @@
 /** Model providers. Only the backend talks to them; keys and URLs never reach the browser. */
-import { env } from '../../config/env.js';
-import { AppError } from '../../lib/errors.js';
+import { env } from '../../config/env';
+import { AppError } from '../../lib/errors';
 
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant';

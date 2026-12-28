@@ -1,7 +1,7 @@
 /** Reminders derived from the user's preferences (water interval, meal times, bedtime ...). */
 import { DateTime } from 'luxon';
-import { Reminder, UserPreferences, type Preferences, type ReminderDoc, type ReminderType } from '../../models/index.js';
-import { nextOccurrence, type Schedule } from './schedule.js';
+import { Reminder, UserPreferences, type Preferences, type ReminderDoc, type ReminderType } from '../../models/index';
+import { nextOccurrence, type Schedule } from './schedule';
 
 const INTERVAL_KEYS = ['water', 'eye', 'stand', 'stretch', 'walk'] as const;
 const MEAL_KEYS = ['breakfast', 'lunch', 'dinner', 'snack'] as const;

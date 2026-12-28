@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { isValidTimezone } from '../lib/time.js';
+import { isValidTimezone } from '../lib/time';
 
 export const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid id');
 export const idParams = z.object({ id: objectId });

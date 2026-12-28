@@ -1,13 +1,13 @@
 /** Eye care, activity, sleep and meals. */
 import { DateTime } from 'luxon';
 import { z } from 'zod';
-import { hhmm, idParams, pageQuery, paginate, pastDate, rangeQuery } from '../http/common.js';
-import { route } from '../http/route.js';
-import { AppError, notFound } from '../lib/errors.js';
-import { lastDates, localDate } from '../lib/time.js';
-import { ActivityLog, EyeCareLog, MEAL_TYPES, MealLog, Reminder, SleepLog, type ReminderType } from '../models/index.js';
-import { currentStretch, dailyMetrics, getPreferences, todayMetrics } from '../services/stats.js';
-import { updatePreferences } from './users.js';
+import { hhmm, idParams, pageQuery, paginate, pastDate, rangeQuery } from '../http/common';
+import { route } from '../http/route';
+import { AppError, notFound } from '../lib/errors';
+import { lastDates, localDate } from '../lib/time';
+import { ActivityLog, EyeCareLog, MEAL_TYPES, MealLog, Reminder, SleepLog, type ReminderType } from '../models/index';
+import { currentStretch, dailyMetrics, getPreferences, todayMetrics } from '../services/stats';
+import { updatePreferences } from './users';
 
 async function dateFor(userId: string, at: Date) {
   return localDate(at, (await getPreferences(userId)).timezone);

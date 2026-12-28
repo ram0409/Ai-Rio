@@ -13,7 +13,7 @@ import { del, download, post, setAccessToken } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { WEEKDAYS, dateTime } from '@/lib/format';
 import { useAction, useApi, usePreferences } from '@/lib/hooks';
-import { speak } from '@/lib/speech';
+import { speak, getChosenVoice, setChosenVoice, useVoices } from '@/lib/speech';
 import type { Preferences } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -53,22 +53,43 @@ function VoicePanel({ prefs, save }: Panel) {
           <option value="en">English</option><option value="ta">தமிழ் (Tamil)</option>
         </Select>
       </Field>
+      <Field label="Rio's voice">
+        <Select value={prefs.voice.gender} onChange={(e) => save({ voice: { gender: e.target.value } })}>
+          <option value="female">Female</option>
+          <option value="male">Male</option>
+        </Select>
+      </Field>
+      <ComputerVoice lang={lang} options={prefs.voice} />
       <Toggle label="Mute spoken replies" checked={prefs.voice.muted} onChange={(muted) => save({ voice: { muted } })} />
       <Toggle label="Speak replies to typed messages" checked={prefs.voice.autoSpeak} onChange={(autoSpeak) => save({ voice: { autoSpeak } })} />
       <Field label={`Speaking speed: ${prefs.voice.rate}×`}>
         <input type="range" min={0.5} max={2} step={0.1} className="w-full accent-(--indigo)" key={prefs.voice.rate} defaultValue={prefs.voice.rate}
           onPointerUp={(e) => save({ voice: { rate: Number(e.currentTarget.value) } })} onKeyUp={(e) => save({ voice: { rate: Number(e.currentTarget.value) } })} />
       </Field>
-      <Field label="Speech recognition" hint={status.data?.transcription
-        ? 'Whisper runs on your server. Recordings are processed and discarded.'
-        : 'Browser recognition may send audio to the browser vendor. Set WHISPER_URL on the server to use Whisper instead.'}>
-        <Select value={prefs.voice.inputEngine} onChange={(e) => save({ voice: { inputEngine: e.target.value } })}>
-          <option value="browser">Browser (built in)</option>
-          <option value="whisper" disabled={!status.data?.transcription}>Whisper{status.data?.transcription ? '' : ' (not configured)'}</option>
-        </Select>
-      </Field>
-      <Button variant="secondary" onClick={() => speak(prefs.language === 'ta' ? 'வணக்கம், நான் ஹெல்த்மேட்.' : 'Hello, I am HealthMate.', lang, prefs.voice)}>Test voice</Button>
+      <Button variant="secondary" onClick={() => speak(prefs.language === 'ta' ? 'வணக்கம், நான் ரியோ.' : 'Hello, I am Rio.', lang, prefs.voice)}>Test voice</Button>
     </Card>
+  );
+}
+
+/** Which of this computer's voices reads replies when ElevenLabs is not set up. */
+function ComputerVoice({ lang, options }: { lang: string; options: { gender: 'female' | 'male'; volume: number; rate: number } }) {
+  const voices = useVoices();
+  const [chosen, setChosen] = useState('');
+  useEffect(() => setChosen(getChosenVoice()), []);
+  const pick = (name: string) => {
+    setChosenVoice(name);
+    setChosen(name);
+    const voice = voices.find((v) => v.name === name);
+    const spoken = voice?.lang ?? lang;
+    speak(spoken.startsWith('ta') ? 'வணக்கம், நான் ரியோ.' : 'Hello, I am Rio. How can I help you?', spoken, options);
+  };
+  return (
+    <Field label="Voice on this computer" hint="Choosing one plays a sample. Microsoft Edge offers the most natural voices, including Tamil.">
+      <Select value={chosen} onChange={(e) => pick(e.target.value)}>
+        <option value="">Automatic (matches female or male)</option>
+        {voices.map((v) => <option key={v.name} value={v.name}>{v.name} ({v.lang})</option>)}
+      </Select>
+    </Field>
   );
 }
 

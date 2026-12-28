@@ -1,16 +1,17 @@
 /** All dashboard and report numbers are derived here from stored records. */
 import mongoose from 'mongoose';
-import { localDate } from '../lib/time.js';
+import { localDate } from '../lib/time';
 import {
   ACTIVITY_TYPES, ActivityLog, EyeCareLog, MealLog, ReminderHistory, ScreenTimeSession, SleepLog, UserPreferences, WaterLog,
   type Preferences,
-} from '../models/index.js';
-import { AppError } from '../lib/errors.js';
+} from '../models/index';
+import { AppError } from '../lib/errors';
 
 export async function getPreferences(userId: string): Promise<Preferences> {
-  const prefs = await UserPreferences.findOne({ userId }).lean<Preferences>();
+  // Not lean: hydrating fills in defaults for settings added after the account was created.
+  const prefs = await UserPreferences.findOne({ userId });
   if (!prefs) throw new AppError(404, 'Preferences not found');
-  return prefs;
+  return prefs.toObject() as Preferences;
 }
 
 export const BREAK_TYPES: (typeof ACTIVITY_TYPES)[number][] = ['stand', 'stretch', 'walk', 'exercise', 'break', 'idle'];

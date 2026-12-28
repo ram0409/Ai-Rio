@@ -1,13 +1,13 @@
 /** Profile, preferences, onboarding, data export and account deletion. */
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
-import { hhmm, language, timezone } from '../http/common.js';
-import { route } from '../http/route.js';
-import { AppError } from '../lib/errors.js';
-import { User, UserPreferences, userOwnedModels } from '../models/index.js';
-import { rescheduleAll, syncSystemReminders, SYSTEM_KEYS, type SystemKey } from '../services/reminders/system.js';
-import { getPreferences } from '../services/stats.js';
-import { publicUser } from './auth.js';
+import { hhmm, language, timezone } from '../http/common';
+import { route } from '../http/route';
+import { AppError } from '../lib/errors';
+import { User, UserPreferences, userOwnedModels } from '../models/index';
+import { rescheduleAll, syncSystemReminders, SYSTEM_KEYS, type SystemKey } from '../services/reminders/system';
+import { getPreferences } from '../services/stats';
+import { publicUser } from './auth';
 
 const interval = z.object({ enabled: z.boolean(), intervalMinutes: z.number().int().min(5).max(480) }).partial();
 const toggle = z.object({ enabled: z.boolean() }).partial();
@@ -32,7 +32,7 @@ export const preferencesPatch = z
     quietHours: z.object({ enabled: z.boolean(), start: hhmm, end: hhmm }).partial(),
     notifications: z.object({ browser: z.boolean(), desktop: z.boolean(), voice: z.boolean() }).partial(),
     voice: z.object({
-      muted: z.boolean(), volume: z.number().min(0).max(1), rate: z.number().min(0.5).max(2),
+      gender: z.enum(['female', 'male']), muted: z.boolean(), volume: z.number().min(0).max(1), rate: z.number().min(0.5).max(2),
       autoSpeak: z.boolean(), inputEngine: z.enum(['browser', 'whisper']),
     }).partial(),
     ai: z.object({ model: z.string().max(100), useHealthContext: z.boolean() }).partial(),
@@ -40,6 +40,13 @@ export const preferencesPatch = z
       screenTimeConsent: z.boolean(), appTrackingConsent: z.boolean(),
       keepConversations: z.boolean(), retentionDays: z.number().int().min(30).max(3650),
     }).partial(),
+    quickWaterMl: z.array(z.number().int().min(1).max(3000)).max(8),
+    quickActivities: z.array(z.object({
+      label: z.string().trim().min(1).max(40),
+      type: z.enum(['stand', 'stretch', 'walk', 'exercise']),
+      durationMinutes: z.number().int().min(1).max(600),
+    })).max(8),
+    breakMinutes: z.number().int().min(1).max(120),
     theme: z.enum(['dark', 'light', 'system']),
     dietPreference: z.enum(['any', 'vegetarian', 'vegan']),
   })
@@ -126,8 +133,8 @@ export const userRoutes = [
     const collections = await Promise.all(
       userOwnedModels.map(async (model: any) => [model.collection.name, await model.find({ userId }).lean()]),
     );
-    res.setHeader('Content-Disposition', 'attachment; filename="healthmate-data.json"');
-    res.json({ exportedAt: new Date(), profile: publicUser(user), ...Object.fromEntries(collections) });
+    res.headers.set('Content-Disposition', 'attachment; filename="healthmate-data.json"');
+    return { raw: { exportedAt: new Date(), profile: publicUser(user), ...Object.fromEntries(collections) } };
   }),
 
   route('delete', '/users/account', {

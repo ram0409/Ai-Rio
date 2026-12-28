@@ -1,16 +1,16 @@
 /** Dashboard, combined history timeline and wellness insights. */
 import mongoose from 'mongoose';
 import { z } from 'zod';
-import { dateString, pageQuery } from '../http/common.js';
-import { route } from '../http/route.js';
-import { inZone, lastDates, localDate } from '../lib/time.js';
+import { dateString, pageQuery } from '../http/common';
+import { route } from '../http/route';
+import { inZone, lastDates, localDate } from '../lib/time';
 import {
   ActivityLog, EyeCareLog, MealLog, Reminder, ReminderHistory, SleepLog, User, WaterLog, WellnessInsight,
   type Preferences,
-} from '../models/index.js';
-import { narrate } from '../services/ai/assistant.js';
-import { buildReport } from '../services/insights.js';
-import { currentStretch, dailyMetrics, getPreferences } from '../services/stats.js';
+} from '../models/index';
+import { narrate } from '../services/ai/assistant';
+import { buildReport } from '../services/insights';
+import { currentStretch, dailyMetrics, getPreferences } from '../services/stats';
 
 const HISTORY_TYPES = ['water', 'eye', 'activity', 'sleep', 'meal', 'reminder'] as const;
 type HistoryType = (typeof HISTORY_TYPES)[number];

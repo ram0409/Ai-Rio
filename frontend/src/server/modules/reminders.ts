@@ -1,13 +1,13 @@
 /** Reminder CRUD and in-app notifications. */
 import { z } from 'zod';
-import { dateString, hhmm, idParams, pageQuery, paginate } from '../http/common.js';
-import { route } from '../http/route.js';
-import { AppError, notFound } from '../lib/errors.js';
-import { NotificationLog, REMINDER_TYPES, Reminder, ReminderHistory } from '../models/index.js';
-import { completeReminder, dismissReminder, snoozeReminder } from '../services/reminders/engine.js';
-import { nextOccurrence, type Schedule } from '../services/reminders/schedule.js';
-import { writeBackToPreferences } from '../services/reminders/system.js';
-import { getPreferences } from '../services/stats.js';
+import { dateString, hhmm, idParams, pageQuery, paginate } from '../http/common';
+import { route } from '../http/route';
+import { AppError, notFound } from '../lib/errors';
+import { NotificationLog, REMINDER_TYPES, Reminder, ReminderHistory } from '../models/index';
+import { completeReminder, dismissReminder, snoozeReminder } from '../services/reminders/engine';
+import { nextOccurrence, type Schedule } from '../services/reminders/schedule';
+import { writeBackToPreferences } from '../services/reminders/system';
+import { getPreferences } from '../services/stats';
 
 const days = z.array(z.number().int().min(1).max(7)).min(1).max(7);
 

@@ -1,14 +1,13 @@
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createApp } from '../src/app.js';
-import { connectDb, disconnectDb } from '../src/db/connect.js';
-import { NotificationLog, Reminder, ReminderHistory, User } from '../src/models/index.js';
-import { setProvider } from '../src/services/ai/provider.js';
-import { processDueReminders } from '../src/services/reminders/engine.js';
+import { app } from './app';
+import { connectDb, disconnectDb } from '../src/server/db/connect';
+import { NotificationLog, Reminder, ReminderHistory, User, UserPreferences } from '../src/server/models/index';
+import { setProvider } from '../src/server/services/ai/provider';
+import { processDueReminders } from '../src/server/services/reminders/engine';
 
 let mongo: MongoMemoryServer;
-const app = createApp();
 const api = '/api/v1';
 let modelAnswer = '';
 
@@ -116,6 +115,17 @@ describe('tracking', () => {
     const generated = await call('post', '/insights/generate').send({ period: 'daily' });
     expect(generated.body.data.narrative).toBe(''); // invented number discarded
     expect(generated.body.message).toMatch(/discarded/);
+  });
+});
+
+describe('preferences', () => {
+  it('gives older accounts the defaults for newer settings', async () => {
+    const { call } = await signUp('older@example.com');
+    await UserPreferences.collection.updateMany({}, { $unset: { quickWaterMl: 1, quickActivities: 1, breakMinutes: 1 } });
+    const prefs = (await call('get', '/users/preferences')).body.data;
+    expect(prefs.quickWaterMl).toEqual([100, 200, 250, 500]);
+    expect(prefs.quickActivities).toHaveLength(3);
+    expect(prefs.breakMinutes).toBe(5);
   });
 });
 

@@ -1,8 +1,8 @@
 /** Background jobs: BullMQ when REDIS_URL is set (safe across instances), a local timer otherwise. */
-import { env } from '../../config/env.js';
-import { logger } from '../../lib/logger.js';
-import { UserPreferences, userOwnedModels, Reminder } from '../../models/index.js';
-import { processDueReminders } from './engine.js';
+import { env } from '../../config/env';
+import { logger } from '../../lib/logger';
+import { UserPreferences, userOwnedModels, Reminder } from '../../models/index';
+import { processDueReminders } from './engine';
 
 /** Deletes tracking records older than each user's retention setting. */
 export async function applyRetention(now = Date.now()) {

@@ -1,15 +1,15 @@
 import bcrypt from 'bcryptjs';
-import type { Request, Response } from 'express';
-import { rateLimit } from 'express-rate-limit';
+import type { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { env } from '../config/env.js';
-import { DEVICE_PREFIX, hashToken, randomToken, signAccessToken } from '../http/auth.js';
-import { idParams, language, timezone } from '../http/common.js';
-import { route } from '../http/route.js';
-import { AppError, notFound } from '../lib/errors.js';
-import { User, UserPreferences } from '../models/index.js';
-import { sendPasswordReset, sendVerification } from '../services/mailer.js';
-import { syncSystemReminders } from '../services/reminders/system.js';
+import { env } from '../config/env';
+import { DEVICE_PREFIX, hashToken, randomToken, signAccessToken } from '../http/auth';
+import { idParams, language, timezone } from '../http/common';
+import { rateLimiter } from '../http/rate-limit';
+import { route } from '../http/route';
+import { AppError, notFound } from '../lib/errors';
+import { User, UserPreferences } from '../models/index';
+import { sendPasswordReset, sendVerification } from '../services/mailer';
+import { syncSystemReminders } from '../services/reminders/system';
 
 const COOKIE = 'hm_refresh';
 const BCRYPT_ROUNDS = env.isTest ? 4 : 12;
@@ -17,12 +17,10 @@ const DAY = 86_400_000;
 // Compared against when the email is unknown so response timing does not reveal accounts.
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', BCRYPT_ROUNDS);
 
-const limiter = rateLimit({
+const limiter = rateLimiter({
   windowMs: 15 * 60_000,
   limit: env.isTest ? 1000 : 20,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { success: false, message: 'Too many attempts. Try again in a few minutes.', errors: [] },
+  message: 'Too many attempts. Try again in a few minutes.',
 });
 
 export const password = z
@@ -52,7 +50,7 @@ const cookieOptions = () => ({
   path: '/api/v1/auth',
 });
 
-async function startSession(userId: string, res: Response) {
+async function startSession(userId: string, res: NextResponse) {
   const refresh = randomToken();
   const expiresAt = new Date(Date.now() + env.REFRESH_TOKEN_DAYS * DAY);
   await User.updateOne({ _id: userId }, { $pull: { refreshTokens: { expiresAt: { $lt: new Date() } } } });
@@ -61,14 +59,14 @@ async function startSession(userId: string, res: Response) {
     { _id: userId },
     { $push: { refreshTokens: { $each: [{ hash: hashToken(refresh), expiresAt }], $slice: -10 } } },
   );
-  res.cookie(COOKIE, refresh, { ...cookieOptions(), maxAge: env.REFRESH_TOKEN_DAYS * DAY });
+  res.cookies.set(COOKIE, refresh, { ...cookieOptions(), maxAge: env.REFRESH_TOKEN_DAYS * 86_400 });
   return signAccessToken(userId);
 }
 
 /** Cookie endpoints must come from our own web app (CSRF protection). */
-function assertTrustedOrigin(req: Request) {
-  const origin = req.headers.origin;
-  if (req.headers['x-requested-with'] !== 'healthmate' || (origin && !env.webOrigins.includes(origin))) {
+function assertTrustedOrigin(request: Request) {
+  const origin = request.headers.get('origin');
+  if (request.headers.get('x-requested-with') !== 'healthmate' || (origin && !env.webOrigins.includes(origin))) {
     throw new AppError(403, 'Request origin not allowed');
   }
 }
@@ -84,7 +82,7 @@ async function issueVerification(user: { _id: unknown; email: string }) {
 
 export const authRoutes = [
   route('post', '/auth/register', {
-    tag: 'Auth', summary: 'Create an account', auth: false, middleware: [limiter],
+    tag: 'Auth', summary: 'Create an account', auth: false, limiter,
     body: z.object({
       fullName: z.string().trim().min(2).max(80),
       email, password,
@@ -106,7 +104,7 @@ export const authRoutes = [
   }),
 
   route('post', '/auth/login', {
-    tag: 'Auth', summary: 'Sign in', auth: false, middleware: [limiter],
+    tag: 'Auth', summary: 'Sign in', auth: false, limiter,
     body: z.object({ email, password: z.string().min(1).max(200) }),
   }, async ({ body, res }) => {
     const user = await User.findOne({ email: body.email }).select('+passwordHash');
@@ -116,9 +114,9 @@ export const authRoutes = [
     return { message: 'Signed in', data: { accessToken, user: publicUser(user) } };
   }),
 
-  route('post', '/auth/refresh', { tag: 'Auth', summary: 'Rotate the refresh cookie', auth: false }, async ({ req, res }) => {
-    assertTrustedOrigin(req);
-    const token = req.cookies?.[COOKIE];
+  route('post', '/auth/refresh', { tag: 'Auth', summary: 'Rotate the refresh cookie', auth: false }, async ({ request, cookies, res }) => {
+    assertTrustedOrigin(request);
+    const token = cookies[COOKIE];
     if (!token) throw new AppError(401, 'Not signed in');
     const hash = hashToken(String(token));
     // Removing the old hash and reading the user in one step stops a token being used twice.
@@ -127,21 +125,21 @@ export const authRoutes = [
       { $pull: { refreshTokens: { hash } } },
     );
     if (!user) {
-      res.clearCookie(COOKIE, cookieOptions());
+      res.cookies.set(COOKIE, '', { ...cookieOptions(), expires: new Date(0) });
       throw new AppError(401, 'Session expired');
     }
     const accessToken = await startSession(user.id, res);
     return { data: { accessToken, user: publicUser(user) } };
   }),
 
-  route('post', '/auth/logout', { tag: 'Auth', summary: 'Sign out of this session', auth: false }, async ({ req, res }) => {
-    assertTrustedOrigin(req);
-    const token = req.cookies?.[COOKIE];
+  route('post', '/auth/logout', { tag: 'Auth', summary: 'Sign out of this session', auth: false }, async ({ request, cookies, res }) => {
+    assertTrustedOrigin(request);
+    const token = cookies[COOKIE];
     if (token) {
       const hash = hashToken(String(token));
       await User.updateOne({ 'refreshTokens.hash': hash }, { $pull: { refreshTokens: { hash } } });
     }
-    res.clearCookie(COOKIE, cookieOptions());
+    res.cookies.set(COOKIE, '', { ...cookieOptions(), expires: new Date(0) });
     return { message: 'Signed out' };
   }),
 
@@ -150,7 +148,7 @@ export const authRoutes = [
   }),
 
   route('post', '/auth/forgot-password', {
-    tag: 'Auth', summary: 'Email a password reset link', auth: false, middleware: [limiter],
+    tag: 'Auth', summary: 'Email a password reset link', auth: false, limiter,
     body: z.object({ email }),
   }, async ({ body }) => {
     const user = await User.findOne({ email: body.email });
@@ -164,7 +162,7 @@ export const authRoutes = [
   }),
 
   route('post', '/auth/reset-password', {
-    tag: 'Auth', summary: 'Set a new password with a reset token', auth: false, middleware: [limiter],
+    tag: 'Auth', summary: 'Set a new password with a reset token', auth: false, limiter,
     body: z.object({ token: z.string().min(10).max(200), password }),
   }, async ({ body }) => {
     const user = await User.findOneAndUpdate(
@@ -179,7 +177,7 @@ export const authRoutes = [
   }),
 
   route('post', '/auth/change-password', {
-    tag: 'Auth', summary: 'Change password and sign out other sessions', middleware: [limiter],
+    tag: 'Auth', summary: 'Change password and sign out other sessions', limiter,
     body: z.object({ currentPassword: z.string().max(200), newPassword: password }),
   }, async ({ body, userId, res }) => {
     const user = await User.findById(userId).select('+passwordHash');
@@ -195,7 +193,7 @@ export const authRoutes = [
   }),
 
   route('post', '/auth/verify-email', {
-    tag: 'Auth', summary: 'Confirm an email address', auth: false, middleware: [limiter],
+    tag: 'Auth', summary: 'Confirm an email address', auth: false, limiter,
     body: z.object({ token: z.string().min(10).max(200) }),
   }, async ({ body }) => {
     const user = await User.findOneAndUpdate(
@@ -207,7 +205,7 @@ export const authRoutes = [
   }),
 
   route('post', '/auth/resend-verification', {
-    tag: 'Auth', summary: 'Send the verification email again', middleware: [limiter],
+    tag: 'Auth', summary: 'Send the verification email again', limiter,
   }, async ({ userId }) => {
     const user = await User.findById(userId);
     if (user && !user.emailVerified) await issueVerification(user);

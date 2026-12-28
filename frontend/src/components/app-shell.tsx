@@ -18,6 +18,7 @@ import type { Notification, Page } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { useEyeBreak } from './eye-break';
 import { Orb } from './orb';
+import { RIO_WAKE, RioListener } from './rio-listener';
 import { Button } from './ui/button';
 import { Empty, Load } from './ui/layout';
 
@@ -162,8 +163,9 @@ function Header({ onMenu }: { onMenu: () => void }) {
         {now && `${now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}, ${time(now)}`}
       </p>
       <div className="ml-auto flex items-center gap-2">
-        <Button asChild size="sm" className="h-10">
-          <Link href="/assistant"><Mic className="size-4" aria-hidden /><span className="hidden sm:inline">Ask HealthMate</span></Link>
+        <RioListener />
+        <Button size="sm" className="h-10" aria-label="Ask Rio" onClick={() => window.dispatchEvent(new Event(RIO_WAKE))}>
+          <Mic className="size-4" aria-hidden /><span className="hidden sm:inline">Ask Rio</span>
         </Button>
         <ThemeButton />
         <NotificationPanel />

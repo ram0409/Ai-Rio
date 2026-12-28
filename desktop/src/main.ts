@@ -8,7 +8,7 @@ import { ForegroundApp } from './foreground-app';
 import { Tracker, type IdlePeriod, type Session } from './tracker';
 
 const WEB_URL = (process.env.HEALTHMATE_WEB_URL ?? 'http://localhost:3000').replace(/\/$/, '');
-const API_URL = (process.env.HEALTHMATE_API_URL ?? 'http://localhost:4000').replace(/\/$/, '');
+const API_URL = (process.env.HEALTHMATE_API_URL ?? 'http://localhost:3000').replace(/\/$/, '');
 const WEB_ORIGIN = new URL(WEB_URL).origin;
 
 interface Settings {

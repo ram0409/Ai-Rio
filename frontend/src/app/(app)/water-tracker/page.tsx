@@ -3,12 +3,13 @@
 import { BellRing, Droplets, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { TrendChart } from '@/components/charts';
+import { WaterPresets } from '@/components/preset-editors';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Toggle } from '@/components/ui/form';
 import { Card, CardTitle, Empty, Load, PageHeader, Pager, Stat } from '@/components/ui/layout';
 import { del, post, put } from '@/lib/api';
 import { dateTime, relative, time } from '@/lib/format';
-import { useAction, useApi, useNow } from '@/lib/hooks';
+import { useAction, useApi, useNow, usePreferences } from '@/lib/hooks';
 import type { Page } from '@/lib/types';
 
 interface Log { _id: string; amountMl: number; loggedAt: string }
@@ -54,6 +55,7 @@ export default function WaterPage() {
   const [days, setDays] = useState(7);
   const [page, setPage] = useState(1);
   const [custom, setCustom] = useState('');
+  const { prefs } = usePreferences();
   const now = useNow(30_000);
   const today = useApi<Today>('/water/today');
   const summary = useApi<Summary>(`/water/summary?days=${days}`);
@@ -74,9 +76,10 @@ export default function WaterPage() {
                 <p className="text-lg">Your water intake is <strong className="font-display">{data.totalMl} ml</strong> out of <strong className="font-display">{data.targetMl} ml</strong>.</p>
                 <p className="mt-1 text-sm text-muted">{data.remainingMl ? `${data.remainingMl} ml to go today.` : 'Goal reached. Well done.'}</p>
                 <div className="mt-5 flex flex-wrap justify-center gap-2 sm:justify-start">
-                  {[100, 200, 250, 500].map((amount) => (
+                  {prefs?.quickWaterMl.map((amount) => (
                     <Button key={amount} variant="secondary" onClick={() => add.mutate(amount)} disabled={add.isPending}>+{amount} ml</Button>
                   ))}
+                  {prefs && <WaterPresets amounts={prefs.quickWaterMl} />}
                 </div>
                 <form className="mt-3 flex justify-center gap-2 sm:justify-start" onSubmit={(e) => { e.preventDefault(); add.mutate(Number(custom)); }}>
                   <Input type="number" min={1} max={3000} required value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="Custom ml" aria-label="Custom amount in millilitres" className="!w-40" />
@@ -118,7 +121,7 @@ export default function WaterPage() {
       <Card className="mt-4">
         <CardTitle icon={Droplets}>Entries</CardTitle>
         <Load query={history}>
-          {(data) => data.items.length === 0 ? <Empty icon={Droplets} title="No entries yet">Use the quick add buttons above.</Empty> : (
+          {(data) => data.items.length === 0 ? <Empty icon={Droplets} title="No entries yet">Add an amount above.</Empty> : (
             <>
               <ul className="divide-y divide-line">
                 {data.items.map((log) => (

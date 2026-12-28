@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useEyeBreak } from '@/components/eye-break';
 import { Orb, type OrbState } from '@/components/orb';
+import { RIO_ANSWERED, RIO_WAKE } from '@/components/rio-listener';
 import { Button } from '@/components/ui/button';
 import { Modal, Select } from '@/components/ui/form';
 import { Badge, Empty, Load } from '@/components/ui/layout';
@@ -16,6 +17,7 @@ import { useAction, useApi, usePreferences } from '@/lib/hooks';
 import { speak, stopSpeaking, useHasVoice, useSpeechInput } from '@/lib/speech';
 import type { ChatMessage, Page } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { hasWakeWord } from '@/lib/wake-word';
 
 interface AIStatus {
   provider: string;
@@ -116,7 +118,7 @@ export default function AssistantPage() {
     const temporary: ChatMessage = { _id: 'pending', role: 'user', content, createdAt: new Date().toISOString() };
     setMessages((m) => [...m, temporary]);
     try {
-      const shared = { conversationId: conversationId ?? undefined, language: lang };
+      const shared = { conversationId: conversationId ?? undefined };
       const { data } = source === 'voice'
         ? await post<Reply>('/ai/voice/response', { transcript: content, ...shared })
         : await post<Reply>('/ai/chat', { message: content, ...shared });
@@ -139,10 +141,24 @@ export default function AssistantPage() {
 
   const mic = useSpeechInput({
     lang,
-    engine: voice?.inputEngine ?? 'browser',
     whisperAvailable: !!status.data?.transcription,
-    onText: (text) => void send(text, 'voice'),
+    // Calling Rio by name opens the animated view, the same as the wake word.
+    onText: (text) => {
+      if (hasWakeWord(text)) window.dispatchEvent(new CustomEvent(RIO_WAKE, { detail: text }));
+      else void send(text, 'voice');
+    },
   });
+
+  // Show what was asked through the wake word in this chat too.
+  useEffect(() => {
+    const onAnswered = (event: Event) => {
+      const id = (event as CustomEvent<string>).detail;
+      setConversationId(id);
+      void api<ChatMessage[]>(`/ai/conversations/${id}/messages`).then(setMessages).catch(() => {});
+    };
+    window.addEventListener(RIO_ANSWERED, onAnswered);
+    return () => window.removeEventListener(RIO_ANSWERED, onAnswered);
+  }, []);
 
   const decide = useAction<{ id: string; decision: 'confirm' | 'reject' }, ChatMessage>(
     ({ id, decision }) => post(`/ai/actions/${id}`, { decision }),
@@ -154,14 +170,14 @@ export default function AssistantPage() {
     listening: mic.interim || 'Listening…',
     thinking: mic.state === 'transcribing' ? 'Transcribing…' : 'Thinking…',
     speaking: 'Speaking',
-    idle: mic.supported ? 'Press the microphone and speak' : 'Voice input is not available here. Type below.',
+    idle: mic.supported ? 'Say “Rio” or press the microphone' : 'Voice input is not available here. Type below.',
   }[state];
 
   return (
     <div className="grid gap-4 lg:h-[calc(100dvh-7.5rem)] lg:grid-cols-[22rem_1fr]">
       <section className="glass flex flex-col items-center justify-between gap-6 rounded-3xl p-6 text-center">
         <div className="w-full">
-          <h1 className="text-xl font-semibold">HealthMate</h1>
+          <h1 className="text-xl font-semibold">Rio</h1>
           <p className="text-xs text-muted">Wellness guidance only, not medical advice.</p>
         </div>
 
@@ -198,9 +214,9 @@ export default function AssistantPage() {
               onPointerUp={(e) => update.mutate({ voice: { volume: Number(e.currentTarget.value) } })}
               onKeyUp={(e) => update.mutate({ voice: { volume: Number(e.currentTarget.value) } })} />
           </div>
-          <Select aria-label="Language" value={lang} onChange={(e) => update.mutate({ language: e.target.value })}>
-            <option value="en">English</option>
-            <option value="ta">தமிழ் (Tamil)</option>
+          <Select aria-label="Voice" value={voice?.gender ?? 'female'} onChange={(e) => update.mutate({ voice: { gender: e.target.value } })}>
+            <option value="female">Female voice</option>
+            <option value="male">Male voice</option>
           </Select>
           {!hasVoice && <p className="text-xs text-warn">No {lang === 'ta' ? 'Tamil' : 'English'} voice is installed on this device, so replies may not be read aloud.</p>}
         </div>
@@ -267,7 +283,7 @@ export default function AssistantPage() {
             ))}
           </AnimatePresence>
           {thinking && (
-            <div className="flex w-fit gap-1.5 rounded-2xl rounded-bl-md bg-raised px-4 py-4" role="status" aria-label="HealthMate is thinking">
+            <div className="flex w-fit gap-1.5 rounded-2xl rounded-bl-md bg-raised px-4 py-4" role="status" aria-label="Rio is thinking">
               {[0, 1, 2].map((dot) => (
                 <motion.span key={dot} className="size-2 rounded-full bg-indigo"
                   animate={{ y: [0, -5, 0] }} transition={{ duration: 0.9, repeat: Infinity, delay: dot * 0.15 }} />

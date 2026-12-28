@@ -79,6 +79,14 @@ export async function request<T>(
   return parse<T>(response);
 }
 
+/** Spoken audio for a reply, or null when the server has no voice service. */
+export async function fetchSpeech(text: string, gender: string): Promise<Blob | null> {
+  const init = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: text.slice(0, 1000), gender }) };
+  let response = await raw('/ai/voice/speech', init);
+  if (response.status === 401 && (await refreshSession())) response = await raw('/ai/voice/speech', init);
+  return response.ok ? response.blob() : null;
+}
+
 export const api = async <T>(path: string) => (await request<T>(path)).data;
 export const post = <T>(path: string, body: unknown = {}) => request<T>(path, { method: 'POST', body });
 export const put = <T>(path: string, body: unknown) => request<T>(path, { method: 'PUT', body });

@@ -1,6 +1,6 @@
 import nodemailer from 'nodemailer';
-import { env } from '../config/env.js';
-import { logger } from '../lib/logger.js';
+import { env } from '../config/env';
+import { logger } from '../lib/logger';
 
 const transport = env.SMTP_URL ? nodemailer.createTransport(env.SMTP_URL) : null;
 

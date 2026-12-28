@@ -32,7 +32,10 @@ const userSchema = new Schema(
 );
 userSchema.index({ 'refreshTokens.hash': 1 });
 userSchema.index({ 'deviceTokens.hash': 1 });
-export const User = mongoose.model('User', userSchema);
+export const User = (mongoose.models.User as ReturnType<typeof defineUser>) ?? defineUser();
+function defineUser() {
+  return mongoose.model('User', userSchema);
+}
 
 /* ---------- userPreferences ---------- */
 const intervalPref = (enabled: boolean, minutes: number) => ({
@@ -83,9 +86,10 @@ const preferencesSchema = new Schema(
     notifications: {
       browser: { type: Boolean, default: true },
       desktop: { type: Boolean, default: true },
-      voice: { type: Boolean, default: false },
+      voice: { type: Boolean, default: true },
     },
     voice: {
+      gender: { type: String, enum: ['female', 'male'], default: 'female' },
       muted: { type: Boolean, default: false },
       volume: { type: Number, default: 0.9, min: 0, max: 1 },
       rate: { type: Number, default: 1, min: 0.5, max: 2 },
@@ -102,12 +106,31 @@ const preferencesSchema = new Schema(
       keepConversations: { type: Boolean, default: true },
       retentionDays: { type: Number, default: 365, min: 30, max: 3650 },
     },
+    // One-tap buttons on the entry screens.
+    quickWaterMl: { type: [Number], default: () => [100, 200, 250, 500] },
+    quickActivities: {
+      type: [{
+        _id: false,
+        label: { type: String, required: true },
+        type: { type: String, enum: ['stand', 'stretch', 'walk', 'exercise'], required: true },
+        durationMinutes: { type: Number, required: true },
+      }],
+      default: () => [
+        { label: 'I stood up', type: 'stand', durationMinutes: 2 },
+        { label: 'I stretched', type: 'stretch', durationMinutes: 5 },
+        { label: 'I walked 10 min', type: 'walk', durationMinutes: 10 },
+      ],
+    },
+    breakMinutes: { type: Number, default: 5, min: 1, max: 120 },
     theme: { type: String, enum: ['dark', 'light', 'system'], default: 'dark' },
     dietPreference: { type: String, enum: ['any', 'vegetarian', 'vegan'], default: 'any' },
   },
   options,
 );
-export const UserPreferences = mongoose.model('UserPreferences', preferencesSchema, 'userPreferences');
+export const UserPreferences = (mongoose.models.UserPreferences as ReturnType<typeof defineUserPreferences>) ?? defineUserPreferences();
+function defineUserPreferences() {
+  return mongoose.model('UserPreferences', preferencesSchema, 'userPreferences');
+}
 export type Preferences = InferSchemaType<typeof preferencesSchema>;
 
 /* ---------- tracking logs ---------- */
@@ -123,7 +146,10 @@ const waterSchema = new Schema(
 );
 waterSchema.index({ userId: 1, localDate: 1 });
 waterSchema.index({ userId: 1, loggedAt: -1 });
-export const WaterLog = mongoose.model('WaterLog', waterSchema, 'waterLogs');
+export const WaterLog = (mongoose.models.WaterLog as ReturnType<typeof defineWaterLog>) ?? defineWaterLog();
+function defineWaterLog() {
+  return mongoose.model('WaterLog', waterSchema, 'waterLogs');
+}
 
 const sessionSchema = new Schema(
   {
@@ -141,7 +167,10 @@ const sessionSchema = new Schema(
 sessionSchema.index({ userId: 1, clientId: 1 }, { unique: true });
 sessionSchema.index({ userId: 1, localDate: 1 });
 sessionSchema.index({ userId: 1, startedAt: -1 });
-export const ScreenTimeSession = mongoose.model('ScreenTimeSession', sessionSchema, 'screenTimeSessions');
+export const ScreenTimeSession = (mongoose.models.ScreenTimeSession as ReturnType<typeof defineScreenTimeSession>) ?? defineScreenTimeSession();
+function defineScreenTimeSession() {
+  return mongoose.model('ScreenTimeSession', sessionSchema, 'screenTimeSessions');
+}
 
 const appUsageSchema = new Schema(
   {
@@ -156,7 +185,10 @@ const appUsageSchema = new Schema(
 );
 appUsageSchema.index({ userId: 1, localDate: 1 });
 appUsageSchema.index({ sessionId: 1, appName: 1 }, { unique: true });
-export const AppUsageLog = mongoose.model('AppUsageLog', appUsageSchema, 'appUsageLogs');
+export const AppUsageLog = (mongoose.models.AppUsageLog as ReturnType<typeof defineAppUsageLog>) ?? defineAppUsageLog();
+function defineAppUsageLog() {
+  return mongoose.model('AppUsageLog', appUsageSchema, 'appUsageLogs');
+}
 
 const eyeSchema = new Schema(
   {
@@ -170,7 +202,10 @@ const eyeSchema = new Schema(
 );
 eyeSchema.index({ userId: 1, localDate: 1 });
 eyeSchema.index({ userId: 1, at: -1 });
-export const EyeCareLog = mongoose.model('EyeCareLog', eyeSchema, 'eyeCareLogs');
+export const EyeCareLog = (mongoose.models.EyeCareLog as ReturnType<typeof defineEyeCareLog>) ?? defineEyeCareLog();
+function defineEyeCareLog() {
+  return mongoose.model('EyeCareLog', eyeSchema, 'eyeCareLogs');
+}
 
 const activitySchema = new Schema(
   {
@@ -186,7 +221,10 @@ const activitySchema = new Schema(
 );
 activitySchema.index({ userId: 1, localDate: 1 });
 activitySchema.index({ userId: 1, at: -1 });
-export const ActivityLog = mongoose.model('ActivityLog', activitySchema, 'activityLogs');
+export const ActivityLog = (mongoose.models.ActivityLog as ReturnType<typeof defineActivityLog>) ?? defineActivityLog();
+function defineActivityLog() {
+  return mongoose.model('ActivityLog', activitySchema, 'activityLogs');
+}
 
 const sleepSchema = new Schema(
   {
@@ -202,7 +240,10 @@ const sleepSchema = new Schema(
 );
 sleepSchema.index({ userId: 1, localDate: 1 });
 sleepSchema.index({ userId: 1, wakeAt: -1 });
-export const SleepLog = mongoose.model('SleepLog', sleepSchema, 'sleepLogs');
+export const SleepLog = (mongoose.models.SleepLog as ReturnType<typeof defineSleepLog>) ?? defineSleepLog();
+function defineSleepLog() {
+  return mongoose.model('SleepLog', sleepSchema, 'sleepLogs');
+}
 
 const mealSchema = new Schema(
   {
@@ -217,7 +258,10 @@ const mealSchema = new Schema(
 );
 mealSchema.index({ userId: 1, localDate: 1 });
 mealSchema.index({ userId: 1, at: -1 });
-export const MealLog = mongoose.model('MealLog', mealSchema, 'mealLogs');
+export const MealLog = (mongoose.models.MealLog as ReturnType<typeof defineMealLog>) ?? defineMealLog();
+function defineMealLog() {
+  return mongoose.model('MealLog', mealSchema, 'mealLogs');
+}
 
 /* ---------- reminders ---------- */
 const scheduleSchema = new Schema(
@@ -256,7 +300,10 @@ reminderSchema.index(
   { userId: 1, systemKey: 1 },
   { unique: true, partialFilterExpression: { systemKey: { $type: 'string' } } },
 );
-export const Reminder = mongoose.model('Reminder', reminderSchema, 'reminders');
+export const Reminder = (mongoose.models.Reminder as ReturnType<typeof defineReminder>) ?? defineReminder();
+function defineReminder() {
+  return mongoose.model('Reminder', reminderSchema, 'reminders');
+}
 export type ReminderDoc = InstanceType<typeof Reminder>;
 
 const historySchema = new Schema(
@@ -273,7 +320,10 @@ const historySchema = new Schema(
 );
 historySchema.index({ userId: 1, localDate: 1 });
 historySchema.index({ userId: 1, at: -1 });
-export const ReminderHistory = mongoose.model('ReminderHistory', historySchema, 'reminderHistory');
+export const ReminderHistory = (mongoose.models.ReminderHistory as ReturnType<typeof defineReminderHistory>) ?? defineReminderHistory();
+function defineReminderHistory() {
+  return mongoose.model('ReminderHistory', historySchema, 'reminderHistory');
+}
 
 const notificationSchema = new Schema(
   {
@@ -289,7 +339,10 @@ const notificationSchema = new Schema(
   options,
 );
 notificationSchema.index({ userId: 1, createdAt: -1 });
-export const NotificationLog = mongoose.model('NotificationLog', notificationSchema, 'notificationLogs');
+export const NotificationLog = (mongoose.models.NotificationLog as ReturnType<typeof defineNotificationLog>) ?? defineNotificationLog();
+function defineNotificationLog() {
+  return mongoose.model('NotificationLog', notificationSchema, 'notificationLogs');
+}
 
 /* ---------- assistant ---------- */
 const conversationSchema = new Schema(
@@ -304,7 +357,10 @@ const conversationSchema = new Schema(
 );
 conversationSchema.index({ userId: 1, lastMessageAt: -1 });
 conversationSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
-export const Conversation = mongoose.model('Conversation', conversationSchema, 'conversations');
+export const Conversation = (mongoose.models.Conversation as ReturnType<typeof defineConversation>) ?? defineConversation();
+function defineConversation() {
+  return mongoose.model('Conversation', conversationSchema, 'conversations');
+}
 
 const actionSchema = new Schema(
   {
@@ -332,7 +388,10 @@ const messageSchema = new Schema(
 messageSchema.index({ conversationId: 1, createdAt: 1 });
 messageSchema.index({ userId: 1 });
 messageSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
-export const ConversationMessage = mongoose.model('ConversationMessage', messageSchema, 'conversationMessages');
+export const ConversationMessage = (mongoose.models.ConversationMessage as ReturnType<typeof defineConversationMessage>) ?? defineConversationMessage();
+function defineConversationMessage() {
+  return mongoose.model('ConversationMessage', messageSchema, 'conversationMessages');
+}
 
 const insightSchema = new Schema(
   {
@@ -348,7 +407,10 @@ const insightSchema = new Schema(
   { timestamps: true, minimize: false },
 );
 insightSchema.index({ userId: 1, period: 1, periodStart: 1 }, { unique: true });
-export const WellnessInsight = mongoose.model('WellnessInsight', insightSchema, 'wellnessInsights');
+export const WellnessInsight = (mongoose.models.WellnessInsight as ReturnType<typeof defineWellnessInsight>) ?? defineWellnessInsight();
+function defineWellnessInsight() {
+  return mongoose.model('WellnessInsight', insightSchema, 'wellnessInsights');
+}
 
 /** Every collection keyed by userId, for data export, account deletion and retention. */
 export const userOwnedModels = [

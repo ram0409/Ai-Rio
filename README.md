@@ -6,38 +6,36 @@ It is a wellness tool, not a medical device. It does not diagnose anything.
 
 | Folder | What it is |
 |---|---|
-| `backend/` | Express + TypeScript REST API, WebSocket push, reminder scheduler, MongoDB (Mongoose) |
-| `frontend/` | Next.js (App Router) web app |
+| `frontend/` | Next.js (App Router) app: web pages, the REST API as route handlers (`src/app/api`, logic in `src/server`), WebSocket push, reminder scheduler, MongoDB (Mongoose) |
 | `desktop/` | Electron companion: opt-in screen time monitoring and desktop notifications |
 
 ## Requirements
 
 - Node.js 22.12 or newer (developed on Node 24)
 - [Ollama](https://ollama.com) for open-ended assistant questions (optional, see below)
-- MongoDB is **not** required for development. If `MONGODB_URI` is empty, the API runs an embedded MongoDB and keeps its data in `backend/.data/db`. The first run downloads the MongoDB binary once, which is several hundred megabytes.
+- MongoDB is **not** required for development. If `MONGODB_URI` is empty, the app runs an embedded MongoDB and keeps its data in `frontend/.data/db`. The first run downloads the MongoDB binary once, which is several hundred megabytes.
 
 ## Quick start
 
 ```bash
 npm install
-npm run seed     # demo account with two weeks of sample data
-npm run dev      # API on :4000, web app on :3000
+npm run dev      # web app and API on :3000
 ```
 
-Open http://localhost:3000 and sign in with `demo@healthmate.local` / `Demo@12345`, or register your own account.
+Open http://localhost:3000 and register an account.
 
-- API documentation (Swagger): http://localhost:4000/api/docs
-- Health check: http://localhost:4000/health
+- API documentation (Swagger): http://localhost:3000/api/docs
+- Health check: http://localhost:3000/health
 
-Without SMTP configured, email verification and password reset links are printed in the API terminal (development only).
+Without SMTP configured, email verification and password reset links are printed in the terminal (development only).
 
-No `.env` files are needed to start. To change settings, copy `backend/.env.example` to `backend/.env` and `frontend/.env.example` to `frontend/.env.local`; every variable is documented there.
+No `.env` files are needed to start. To change settings, copy `frontend/.env.example` to `frontend/.env.local`; every variable is documented there.
 
 ## The assistant and the model
 
 Common requests (logging water, asking today's totals, creating reminders) are matched by rules and work without any model. Anything that changes your data is shown to you first and saved only after you confirm. Open-ended questions and written summaries go to the model.
 
-Get a free key at https://console.groq.com/keys, then set `GROQ_API_KEY` in `backend/.env`:
+Get a free key at https://console.groq.com/keys, then set `GROQ_API_KEY` in `frontend/.env.local`:
 
 ```ini
 AI_PROVIDER=groq
@@ -54,9 +52,9 @@ To use any OpenAI-compatible server instead, set `AI_PROVIDER=openai`, `OPENAI_B
 
 ### Voice
 
-- **Speaking replies** uses the browser's speech synthesis. A Tamil voice has to be installed in your operating system.
-- **Listening** uses the browser's speech recognition (Chrome or Edge). The browser vendor may process that audio on its servers.
-- **Whisper** is the alternative, and the only option in the desktop app. Point `WHISPER_URL` at a server that offers `POST /v1/audio/transcriptions`. Audio is passed through and not stored.
+- **Calling the assistant:** say "Rio" on any signed-in page. The browser's speech recognition (Chrome or Edge) listens for the name, and the browser vendor may process that audio on its servers.
+- **Languages:** English, Tamil and Tanglish are detected from what you say. With `GROQ_API_KEY` set, speech is transcribed by Whisper on Groq; only recordings of requests are sent. `WHISPER_URL` overrides this with your own server. Audio is not stored.
+- **Speaking replies:** choose a female or male voice. With `ELEVENLABS_API_KEY` set, replies are spoken by ElevenLabs and their text is sent there. Otherwise the computer's voices are used, and Tamil needs a Tamil voice installed.
 
 ## Desktop app
 
@@ -79,25 +77,23 @@ node node_modules/electron/install.js
 ## Checks
 
 ```bash
-npm test          # backend and desktop tests
+npm test          # app and desktop tests
 npm run typecheck
 npm run build
 ```
 
-The backend tests use their own temporary database.
+The API tests use their own temporary database.
 
 ## Deployment
 
-The pieces: the web app on Vercel (or any Node host), the API as a long-running process on AWS EC2 or ECS, and MongoDB Atlas. The API cannot run as serverless functions because it holds WebSocket connections and runs the reminder scheduler.
-
-### API
+Run the app as one long-running Node process (a container on AWS EC2 or ECS, for example) with MongoDB Atlas. It cannot run on serverless hosting such as Vercel, because `server.ts` holds WebSocket connections and the process runs the reminder scheduler. Without Docker, use `npm run build` then `npm start -w frontend`.
 
 ```bash
-docker build -f backend/Dockerfile -t healthmate-api .
-docker run -d -p 4000:4000 --env-file api.env healthmate-api
+docker build -f frontend/Dockerfile -t healthmate .
+docker run -d -p 3000:3000 --env-file app.env healthmate
 ```
 
-`api.env` needs at least:
+`app.env` needs at least:
 
 ```ini
 MONGODB_URI=mongodb+srv://...
@@ -109,21 +105,10 @@ MAIL_FROM=HealthMate AI <no-reply@your-domain.example>
 ```
 
 - Put it behind HTTPS (load balancer, Caddy or nginx) that forwards WebSocket upgrades on `/ws`. Production cookies require HTTPS.
-- `TRUST_PROXY` is the number of reverse proxies in front of the API. Requests forwarded by the web app pass through one more proxy than direct ones. Too low a number makes users share a rate limit; too high a number lets a caller fake its address to get around it.
+- `TRUST_PROXY` is the number of reverse proxies in front of the app. Too low a number makes users share a rate limit; too high a number lets a caller fake its address to get around it.
 - Without `SMTP_URL`, no verification or reset email is sent in production.
-- For more than one API instance, set `REDIS_URL`. It moves scheduling to BullMQ and shares live notifications between instances. Rate limits stay per instance.
-- Keep MongoDB, Redis and Ollama on a private network. A hosted API cannot reach an Ollama running on your own computer; run the model on a host the API can reach privately.
-
-### Web app
-
-Set the project's root directory to `frontend` and add:
-
-```ini
-BACKEND_URL=https://api.example.com
-NEXT_PUBLIC_WS_URL=wss://api.example.com/ws
-```
-
-The browser calls `/api/v1` on the web app's own address and Next.js forwards it, so the sign-in cookie stays first-party. Hosting platforms limit how long a forwarded request may take, which can cut off slow model answers.
+- For more than one instance, set `REDIS_URL`. It moves scheduling to BullMQ and shares live notifications between instances. Rate limits stay per instance.
+- Keep MongoDB, Redis and Ollama on a private network. A hosted app cannot reach an Ollama running on your own computer; run the model on a host the app can reach privately.
 
 ## Privacy
 

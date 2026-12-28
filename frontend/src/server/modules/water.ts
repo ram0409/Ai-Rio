@@ -1,11 +1,11 @@
 import { z } from 'zod';
-import { idParams, pageQuery, paginate, pastDate, rangeQuery } from '../http/common.js';
-import { route } from '../http/route.js';
-import { notFound } from '../lib/errors.js';
-import { lastDates, localDate } from '../lib/time.js';
-import { Reminder, WaterLog } from '../models/index.js';
-import { dailyMetrics, getPreferences } from '../services/stats.js';
-import { updatePreferences } from './users.js';
+import { idParams, pageQuery, paginate, pastDate, rangeQuery } from '../http/common';
+import { route } from '../http/route';
+import { notFound } from '../lib/errors';
+import { lastDates, localDate } from '../lib/time';
+import { Reminder, WaterLog } from '../models/index';
+import { dailyMetrics, getPreferences } from '../services/stats';
+import { updatePreferences } from './users';
 
 export async function logWater(
   userId: string, amountMl: number, source: 'manual' | 'assistant' | 'reminder' = 'manual', loggedAt = new Date(),

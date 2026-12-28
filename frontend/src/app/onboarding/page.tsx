@@ -21,7 +21,7 @@ export default function Onboarding() {
   const [form, setForm] = useState({
     fullName: '', age: '', occupation: '', language: 'en',
     workStart: '09:00', workEnd: '18:00', workDays: [1, 2, 3, 4, 5], wakeTime: '07:00', sleepTime: '23:00',
-    waterTargetMl: '2500', water: true, eye: true, stand: true, meals: true, sleep: true, voice: false, browser: true,
+    waterTargetMl: '2500', water: true, eye: true, stand: true, meals: true, sleep: true, voice: true, browser: true,
   });
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
 

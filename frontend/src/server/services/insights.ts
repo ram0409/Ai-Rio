@@ -1,8 +1,8 @@
 /** Rule-based wellness reports. Every statement is computed from recorded data. */
 import { DateTime } from 'luxon';
-import { formatDuration, lastDates, localDate } from '../lib/time.js';
-import { dailyMetrics, type DayMetrics } from './stats.js';
-import type { Preferences } from '../models/index.js';
+import { formatDuration, lastDates, localDate } from '../lib/time';
+import { dailyMetrics, type DayMetrics } from './stats';
+import type { Preferences } from '../models/index';
 
 export interface Insight {
   category: 'water' | 'screen' | 'sleep' | 'breaks' | 'eyes' | 'meals' | 'habit';

@@ -4,7 +4,7 @@ import * as SecureStore from 'expo-secure-store';
 import { storage } from '../storage';
 import { API_PATHS, STORAGE_KEYS } from '@/constants';
 
-const BACKEND_URL = process.env.BACKEND_URL ?? 'http://10.0.2.2:4000';
+const BACKEND_URL = process.env.BACKEND_URL ?? 'http://10.0.2.2:3000';
 
 let accessToken: string | null = null;
 let refreshToken: string | null = null;

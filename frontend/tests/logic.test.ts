@@ -1,11 +1,41 @@
+import { spokenText } from '../src/server/modules/ai';
+import { detectStyle } from '../src/server/services/ai/language';
+import { hasWakeWord, stripWakeWord } from '../src/lib/wake-word';
 import { describe, expect, it } from 'vitest';
-import { usesOnlyKnownNumbers } from '../src/services/ai/assistant.js';
-import { parseIntent, parseWhen, toSchedule } from '../src/services/ai/intent.js';
-import { isQuiet, nextOccurrence, quietEnd } from '../src/services/reminders/schedule.js';
+import { usesOnlyKnownNumbers } from '../src/server/services/ai/assistant';
+import { parseIntent, parseWhen, toSchedule } from '../src/server/services/ai/intent';
+import { isQuiet, nextOccurrence, quietEnd } from '../src/server/services/reminders/schedule';
 
 const TZ = 'Asia/Kolkata';
 /** IST wall-clock time on Monday 2 March 2026. */
 const ist = (time: string, date = '2026-03-02') => new Date(`${date}T${time}:00+05:30`);
+
+describe('tanglish', () => {
+  it('is told apart from English and Tamil, and understood', () => {
+    expect(detectStyle('how much water did I drink')).toBe('en');
+    expect(detectStyle('naan thanni kudichen')).toBe('tanglish');
+    expect(detectStyle('தண்ணீர் எவ்வளவு')).toBe('ta');
+    const now = new Date();
+    expect(parseIntent('Rio, naan 250 ml thanni kudichen', now, 'UTC')).toEqual({ kind: 'log_water', amountMl: 250 });
+    expect(parseIntent('evlo thanni kudichen', now, 'UTC')).toEqual({ kind: 'water_status' });
+    expect(parseIntent('seri', now, 'UTC')).toEqual({ kind: 'confirm' });
+    expect(parseIntent('enaku 30 nimisham la thanni kudikka nyabagam paduthu', now, 'UTC')).toMatchObject({ kind: 'reminder', type: 'water', when: { inMinutes: 30 } });
+  });
+});
+
+describe('wake word', () => {
+  it('answers to Rio only when the name opens the sentence', () => {
+    for (const call of ['Rio', 'hey Rio,', 'Ryo how much water did I drink', 'ரியோ']) expect(hasWakeWord(call)).toBe(true);
+    for (const other of ['book a trip to Rio', 'riot police', 'ரியோவில் வானிலை']) expect(hasWakeWord(other)).toBe(false);
+    for (const call of ['Leo', 'hey real how are you']) expect(hasWakeWord(call)).toBe(true);
+    expect(hasWakeWord('video of my walk')).toBe(false);
+    expect(spokenText({ segments: [{ text: 'Subscribe to the channel!' }] })).toBe('');
+    expect(spokenText({ text: 'Subtitles by the Amara.org community' })).toBe('');
+    expect(spokenText({ segments: [{ text: 'hello', no_speech_prob: 0.9 }] })).toBe('');
+    expect(stripWakeWord('Hey Rio, start an eye break')).toBe('start an eye break');
+    expect(parseIntent('Rio', new Date(), 'UTC')).toEqual({ kind: 'greet' });
+  });
+});
 
 describe('nextOccurrence', () => {
   const water = { kind: 'interval' as const, intervalMinutes: 60, windowStart: '09:00', windowEnd: '18:00', days: [1, 2, 3, 4, 5] };

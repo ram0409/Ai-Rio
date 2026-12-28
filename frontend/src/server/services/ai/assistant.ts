@@ -5,23 +5,26 @@
  */
 import { DateTime } from 'luxon';
 import { z } from 'zod';
-import { env } from '../../config/env.js';
-import { AppError, notFound } from '../../lib/errors.js';
-import { logger } from '../../lib/logger.js';
-import { formatDuration, inZone, localDate } from '../../lib/time.js';
+import { env } from '../../config/env';
+import { AppError, notFound } from '../../lib/errors';
+import { logger } from '../../lib/logger';
+import { formatDuration, inZone, localDate } from '../../lib/time';
 import {
   ActivityLog, Conversation, ConversationMessage, REMINDER_TYPES, Reminder, type Preferences,
-} from '../../models/index.js';
-import { createReminder, reminderBody } from '../../modules/reminders.js';
-import { logWater } from '../../modules/water.js';
-import type { Report } from '../insights.js';
-import { nextOccurrence, type Schedule } from '../reminders/schedule.js';
-import { writeBackToPreferences } from '../reminders/system.js';
-import { currentStretch, getPreferences, todayMetrics, type DayMetrics } from '../stats.js';
-import { parseIntent, stripWakeWord, toSchedule, type Intent, type When } from './intent.js';
-import { getProvider, type ChatMessage } from './provider.js';
+} from '../../models/index';
+import { createReminder, reminderBody } from '../../modules/reminders';
+import { logWater } from '../../modules/water';
+import type { Report } from '../insights';
+import { nextOccurrence, type Schedule } from '../reminders/schedule';
+import { writeBackToPreferences } from '../reminders/system';
+import { currentStretch, getPreferences, todayMetrics, type DayMetrics } from '../stats';
+import { parseIntent, stripWakeWord, toSchedule, type Intent, type When } from './intent';
+import { ASSISTANT_NAME } from '../../../lib/wake-word';
+import { detectStyle } from './language';
+import { getProvider, type ChatMessage } from './provider';
 
-type Lang = 'en' | 'ta';
+/** `tl` is Tanglish: Tamil typed in English letters. */
+type Lang = 'en' | 'ta' | 'tl';
 type ActionType = 'create_reminder' | 'enable_reminder' | 'log_water' | 'log_activity';
 
 interface Action {
@@ -38,7 +41,9 @@ interface Reply {
   clientAction?: 'start_eye_break';
 }
 
-const say = (lang: Lang, en: string, ta: string) => (lang === 'ta' ? ta : en);
+const say = (lang: Lang, en: string, ta: string, tl = en) => (lang === 'ta' ? ta : lang === 'tl' ? tl : en);
+/** Durations and dates are only worded in English and Tamil. */
+const base = (lang: Lang) => (lang === 'ta' ? 'ta' : 'en');
 const clock = (date: Date, tz: string) => inZone(date, tz).toFormat('h:mm a');
 
 function describeSchedule(s: Schedule, tz: string, lang: Lang): string {
@@ -65,7 +70,8 @@ async function proposeReminder(
         provider: 'rules',
         content: say(lang,
           `Sure. When should I remind you? For example "remind me to ${title.toLowerCase()} at 5 pm" or "in 30 minutes".`,
-          `சரி. எப்போது நினைவூட்ட வேண்டும்? உதாரணம்: "மாலை 5 மணிக்கு நினைவூட்டு".`),
+          `சரி. எப்போது நினைவூட்ட வேண்டும்? உதாரணம்: "மாலை 5 மணிக்கு நினைவூட்டு".`,
+          'Seri. Eppo remind pannanum? Example: "5 manikku remind pannu".'),
       };
     }
     // Water, eye and movement reminders already exist as built-ins, so switch those on instead of duplicating.
@@ -107,7 +113,8 @@ async function proposeReminder(
 function waterLine(day: DayMetrics, lang: Lang) {
   return say(lang,
     `Your water intake is ${day.waterMl} ml out of ${day.waterTargetMl} ml.`,
-    `நீங்கள் ${day.waterTargetMl} மிலி இலக்கில் ${day.waterMl} மிலி தண்ணீர் குடித்துள்ளீர்கள்.`);
+    `நீங்கள் ${day.waterTargetMl} மிலி இலக்கில் ${day.waterMl} மிலி தண்ணீர் குடித்துள்ளீர்கள்.`,
+    `Innaiku neenga ${day.waterMl} ml thanni kudichirukeenga. Target ${day.waterTargetMl} ml.`);
 }
 
 async function answer(userId: string, prefs: Preferences, lang: Lang, intent: Intent): Promise<Reply | null> {
@@ -132,23 +139,27 @@ async function answer(userId: string, prefs: Preferences, lang: Lang, intent: In
     case 'reminder':
       return proposeReminder(userId, prefs, lang, intent.type, intent.title, intent.when);
     case 'log_water':
-      return rules(say(lang, `Shall I log ${intent.amountMl} ml of water?`, `${intent.amountMl} மிலி தண்ணீரைப் பதிவு செய்யட்டுமா?`), {
+      return rules(say(lang, `Shall I log ${intent.amountMl} ml of water?`, `${intent.amountMl} மிலி தண்ணீரைப் பதிவு செய்யட்டுமா?`, `${intent.amountMl} ml thanni log pannattuma?`), {
         action: { type: 'log_water', params: { amountMl: intent.amountMl }, summary: `${intent.amountMl} ml water` },
       });
     case 'log_activity':
       return rules(say(lang,
         `Shall I record ${intent.durationMinutes} minutes of ${intent.activity}?`,
-        `${intent.durationMinutes} நிமிட செயல்பாட்டைப் பதிவு செய்யட்டுமா?`), {
+        `${intent.durationMinutes} நிமிட செயல்பாட்டைப் பதிவு செய்யட்டுமா?`,
+        `${intent.durationMinutes} nimisham ${intent.activity} record pannattuma?`), {
         action: {
           type: 'log_activity',
           params: { type: intent.activity, durationMinutes: intent.durationMinutes },
           summary: `${intent.activity}, ${intent.durationMinutes} min`,
         },
       });
+    case 'greet':
+      return rules(say(lang, `Yes, I'm ${ASSISTANT_NAME}. How can I help?`, 'சொல்லுங்கள், நான் ரியோ. எப்படி உதவலாம்?', `Sollunga, naan ${ASSISTANT_NAME}. Enna help venum?`));
     case 'eye_break':
       return rules(say(lang,
         'Let’s rest your eyes. Look at something 20 feet away for 20 seconds. If strain keeps coming back, an eye check is worthwhile.',
-        'கண்களுக்கு ஓய்வு கொடுப்போம். 20 அடி தூரத்தில் உள்ள ஒன்றை 20 வினாடிகள் பாருங்கள்.'), { clientAction: 'start_eye_break' });
+        'கண்களுக்கு ஓய்வு கொடுப்போம். 20 அடி தூரத்தில் உள்ள ஒன்றை 20 வினாடிகள் பாருங்கள்.',
+        'Kannukku rest kudunga. 20 adi thooraththula irukkara oru porula 20 seconds paarunga.'), { clientAction: 'start_eye_break' });
     case 'water_status':
       return rules(waterLine(await todayMetrics(userId, prefs), lang));
     case 'working_time': {
@@ -156,45 +167,50 @@ async function answer(userId: string, prefs: Preferences, lang: Lang, intent: In
       if (!day.screenSeconds && stretch === null) {
         return rules(say(lang,
           "I'm not tracking any work time yet. Start the work timer on the Screen Time page, or connect the desktop app.",
-          'இன்னும் வேலை நேரத்தைக் கண்காணிக்கவில்லை. Screen Time பக்கத்தில் டைமரைத் தொடங்குங்கள் அல்லது desktop app ஐ இணைக்கவும்.'));
+          'இன்னும் வேலை நேரத்தைக் கண்காணிக்கவில்லை. Screen Time பக்கத்தில் டைமரைத் தொடங்குங்கள் அல்லது desktop app ஐ இணைக்கவும்.',
+          'Innum work time track pannala. Screen Time page la timer start pannunga.'));
       }
-      const total = formatDuration(day.screenSeconds, lang);
+      const total = formatDuration(day.screenSeconds, base(lang));
       const since = stretch === null ? '' : say(lang,
         ` It has been ${formatDuration(stretch)} since your last break.`,
-        ` கடைசி இடைவேளைக்குப் பிறகு ${formatDuration(stretch, 'ta')} ஆகிறது.`);
-      const advice = (stretch ?? 0) >= 45 * 60 ? say(lang, ' Take a short break.', ' சிறிது ஓய்வெடுங்கள்.') : '';
-      return rules(say(lang, `You have been working for ${total} today.`, `இன்று ${total} வேலை செய்துள்ளீர்கள்.`) + since + advice);
+        ` கடைசி இடைவேளைக்குப் பிறகு ${formatDuration(stretch, 'ta')} ஆகிறது.`,
+        ` Last break eduthu ${formatDuration(stretch)} aachu.`);
+      const advice = (stretch ?? 0) >= 45 * 60 ? say(lang, ' Take a short break.', ' சிறிது ஓய்வெடுங்கள்.', ' Konjam break edunga.') : '';
+      return rules(say(lang, `You have been working for ${total} today.`, `இன்று ${total} வேலை செய்துள்ளீர்கள்.`, `Innaiku neenga ${total} velai senjirukeenga.`) + since + advice);
     }
     case 'health_summary': {
       const day = await todayMetrics(userId, prefs);
       const parts = [
-        say(lang, `You have completed ${day.habitsCompleted} healthy habit${day.habitsCompleted === 1 ? '' : 's'} today.`, `இன்று ${day.habitsCompleted} ஆரோக்கியப் பழக்கங்களை முடித்துள்ளீர்கள்.`),
+        say(lang, `You have completed ${day.habitsCompleted} healthy habit${day.habitsCompleted === 1 ? '' : 's'} today.`, `இன்று ${day.habitsCompleted} ஆரோக்கியப் பழக்கங்களை முடித்துள்ளீர்கள்.`, `Innaiku ${day.habitsCompleted} healthy habits mudichirukeenga.`),
         waterLine(day, lang),
       ];
       if (day.screenSeconds) {
         parts.push(say(lang,
           `Screen time is ${formatDuration(day.screenSeconds)} with ${day.breaks} movement breaks.`,
-          `திரை நேரம் ${formatDuration(day.screenSeconds, 'ta')}, ${day.breaks} இடைவேளைகள்.`));
+          `திரை நேரம் ${formatDuration(day.screenSeconds, 'ta')}, ${day.breaks} இடைவேளைகள்.`,
+          `Screen time ${formatDuration(day.screenSeconds)}, ${day.breaks} breaks.`));
       }
       if (day.sleepMinutes !== null) {
-        parts.push(say(lang, `You slept ${formatDuration(day.sleepMinutes * 60)}.`, `${formatDuration(day.sleepMinutes * 60, 'ta')} தூங்கினீர்கள்.`));
+        parts.push(say(lang, `You slept ${formatDuration(day.sleepMinutes * 60)}.`, `${formatDuration(day.sleepMinutes * 60, 'ta')} தூங்கினீர்கள்.`,
+          `${formatDuration(day.sleepMinutes * 60)} thoonguneenga.`));
       }
-      if (day.score !== null) parts.push(say(lang, `Wellness score: ${day.score} out of 100.`, `ஆரோக்கிய மதிப்பெண்: ${day.score}/100.`));
+      if (day.score !== null) parts.push(say(lang, `Wellness score: ${day.score} out of 100.`, `ஆரோக்கிய மதிப்பெண்: ${day.score}/100.`, `Wellness score 100 ku ${day.score}.`));
       return rules(parts.join(' '));
     }
     case 'sleep_status': {
       const day = await todayMetrics(userId, prefs);
       return rules(day.sleepMinutes === null
-        ? say(lang, "You haven't logged last night's sleep yet. You can add it on the Sleep page.", 'நேற்றிரவு தூக்கம் இன்னும் பதிவு செய்யப்படவில்லை.')
+        ? say(lang, "You haven't logged last night's sleep yet. You can add it on the Sleep page.", 'நேற்றிரவு தூக்கம் இன்னும் பதிவு செய்யப்படவில்லை.', 'Nethu night thookam innum log pannala. Sleep page la add pannunga.')
         : say(lang,
           `You slept ${formatDuration(day.sleepMinutes * 60)} against a target of ${prefs.sleepTargetHours} hours.`,
-          `${prefs.sleepTargetHours} மணி இலக்கில் ${formatDuration(day.sleepMinutes * 60, 'ta')} தூங்கினீர்கள்.`));
+          `${prefs.sleepTargetHours} மணி இலக்கில் ${formatDuration(day.sleepMinutes * 60, 'ta')} தூங்கினீர்கள்.`,
+          `Neenga ${formatDuration(day.sleepMinutes * 60)} thoonguneenga. Target ${prefs.sleepTargetHours} hours.`));
     }
     case 'upcoming': {
       const next = await Reminder.find({ userId, enabled: true, nextTriggerAt: { $ne: null } }).sort({ nextTriggerAt: 1 }).limit(3);
-      if (!next.length) return rules(say(lang, 'You have no upcoming reminders.', 'வரவிருக்கும் நினைவூட்டல்கள் இல்லை.'));
+      if (!next.length) return rules(say(lang, 'You have no upcoming reminders.', 'வரவிருக்கும் நினைவூட்டல்கள் இல்லை.', 'Ippo upcoming reminders edhuvum illa.'));
       const list = next.map((r) => `${r.title} (${clock(r.nextTriggerAt!, tz)})`).join(', ');
-      return rules(say(lang, `Coming up: ${list}.`, `அடுத்து: ${list}.`));
+      return rules(say(lang, `Coming up: ${list}.`, `அடுத்து: ${list}.`, `Aduthu: ${list}.`));
     }
     default:
       return null;
@@ -266,10 +282,27 @@ async function facts(userId: string, prefs: Preferences) {
   ].join('\n');
 }
 
+const TANGLISH_STYLE = 'Tanglish: casual spoken Tamil written in English letters, mixed with everyday English words. Never use Tamil script. Example: "Konjam break edunga, kannukku rest kudunga."';
+
+/** Re-words the model's English answer for someone speaking Tanglish. Keeps the English if it cannot. */
+async function toTanglish(english: string, prefs: Preferences): Promise<string> {
+  try {
+    const text = await getProvider().chat([
+      { role: 'system', content: `Rewrite the message in ${TANGLISH_STYLE}. Keep every number, time and name exactly. Output only the rewritten message.` },
+      { role: 'user', content: english },
+    ], { model: prefs.ai!.model || undefined });
+    const faithful = text && !/[\u0B80-\u0BFF{]/.test(text) && usesOnlyKnownNumbers(text, english);
+    return faithful ? text.slice(0, 1500) : english;
+  } catch (err) {
+    if (!(err instanceof AppError)) throw err;
+    return english;
+  }
+}
+
 async function askModel(userId: string, prefs: Preferences, lang: Lang, text: string, history: ChatMessage[]): Promise<Reply> {
-  const language = lang === 'ta' ? 'Tamil (தமிழ்)' : 'English';
+  const language = lang === 'tl' ? TANGLISH_STYLE : lang === 'ta' ? 'Tamil (தமிழ்)' : 'English';
   const system = [
-    'You are HealthMate, a friendly wellness and productivity assistant for people who work at computers.',
+    `You are ${ASSISTANT_NAME}, the friendly voice assistant of HealthMate AI, a wellness and productivity app for people who work at computers.`,
     `Reply in ${language}, in at most three short sentences suitable for reading aloud. No markdown.`,
     'You are not a doctor. Never diagnose, never suggest a disease or medicine; advise seeing a professional for health concerns.',
     'Only state measurements that appear in FACTS. If something is not there, say it has not been recorded.',
@@ -386,8 +419,9 @@ export async function handleMessage(
   input: { text: string; conversationId?: string; source: 'text' | 'voice'; language?: Lang },
 ) {
   const prefs = await getPreferences(userId);
-  // Tamil script gets a Tamil answer even if the setting is English.
-  const lang: Lang = /[\u0B80-\u0BFF]/.test(input.text) ? 'ta' : (input.language ?? prefs.language);
+  // Answer the way the person spoke. A bare "ok" or "Rio" says nothing, so fall back to any stated language.
+  const style = detectStyle(input.text);
+  const lang: Lang = style === 'ta' ? 'ta' : style === 'tanglish' ? 'tl' : (input.language ?? 'en');
   const now = new Date();
   const expiresAt = prefs.privacy!.keepConversations ? undefined : new Date(now.getTime() + 3_600_000);
 
@@ -395,7 +429,7 @@ export async function handleMessage(
     ? await Conversation.findOne({ _id: input.conversationId, userId })
     : null;
   if (input.conversationId && !conversation) throw notFound('Conversation');
-  conversation ??= await Conversation.create({ userId, title: input.text.slice(0, 60), language: lang, lastMessageAt: now, expiresAt });
+  conversation ??= await Conversation.create({ userId, title: input.text.slice(0, 60), language: base(lang), lastMessageAt: now, expiresAt });
 
   const previous = (await ConversationMessage.find({ conversationId: conversation._id, userId })
     .sort({ createdAt: -1, _id: -1 }).limit(8).lean()).reverse();
@@ -415,8 +449,8 @@ export async function handleMessage(
       reply = {
         provider: 'rules',
         content: intent.kind === 'confirm'
-          ? say(lang, `Done. Saved: ${pending.action!.summary}.`, `முடிந்தது. சேமிக்கப்பட்டது: ${pending.action!.summary}.`)
-          : say(lang, "Okay, I won't save it.", 'சரி, சேமிக்கவில்லை.'),
+          ? say(lang, `Done. Saved: ${pending.action!.summary}.`, `முடிந்தது. சேமிக்கப்பட்டது: ${pending.action!.summary}.`, `Aachu. Save panniten: ${pending.action!.summary}.`)
+          : say(lang, "Okay, I won't save it.", 'சரி, சேமிக்கவில்லை.', 'Seri, save pannala.'),
       };
     }
   } else if (intent) {
@@ -426,6 +460,10 @@ export async function handleMessage(
     userId, prefs, lang, stripWakeWord(input.text) || input.text,
     previous.map((m) => ({ role: m.role, content: m.content })),
   );
+  // Small models often answer in English anyway. Safety wording stays exactly as written.
+  if (style === 'tanglish' && reply.provider === 'model' && detectStyle(reply.content) === 'en') {
+    reply.content = await toTanglish(reply.content, prefs);
+  }
 
   const message = await ConversationMessage.create({
     userId, conversationId: conversation._id, role: 'assistant', content: reply.content, source: input.source,

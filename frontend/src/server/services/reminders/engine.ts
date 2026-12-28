@@ -1,14 +1,14 @@
 /** Fires due reminders. Runs on the server, so it does not depend on any open screen. */
-import { logger } from '../../lib/logger.js';
-import { localDate } from '../../lib/time.js';
-import { AppError, notFound } from '../../lib/errors.js';
+import { logger } from '../../lib/logger';
+import { localDate } from '../../lib/time';
+import { AppError, notFound } from '../../lib/errors';
 import {
   ActivityLog, EyeCareLog, NotificationLog, Reminder, ReminderHistory, UserPreferences, WaterLog,
   type Preferences, type ReminderDoc,
-} from '../../models/index.js';
-import { publish } from '../realtime.js';
-import { BREAK_TYPES } from '../stats.js';
-import { isQuiet, nextOccurrence, quietEnd, type Schedule } from './schedule.js';
+} from '../../models/index';
+import { publish } from '../realtime';
+import { BREAK_TYPES } from '../stats';
+import { isQuiet, nextOccurrence, quietEnd, type Schedule } from './schedule';
 
 const LATE_LIMIT_MS = 15 * 60_000;
 
